@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react'
 import { FIELD_WIDTH } from '../core/data/board'
 import { CLASSES, CLASS_IDS } from '../core/data/classes'
 import { Portrait } from './Portrait'
+import { loadRun } from './persistence'
 import { useGame } from './useGame'
 import type {
   ActiveGroup,
@@ -13,8 +14,31 @@ import type {
   Reveal,
 } from './useGame'
 
+/**
+ * A fresh seed for a run. This is the one place randomness enters from outside:
+ * everything after it flows through the seeded Rng, so a run is still fully
+ * determined by the number shown in the header.
+ */
+function randomSeed(): number {
+  const buf = new Uint32Array(1)
+  crypto.getRandomValues(buf)
+  return buf[0]
+}
+
+/**
+ * The seed the page opens with: a saved run keeps its own, `?seed=<n>` pins one
+ * (for reproducing a run, and for the dev harness), otherwise it is random.
+ */
+function initialSeed(): number {
+  const saved = loadRun()
+  if (saved) return saved.seed
+  const pinned = new URLSearchParams(location.search).get('seed')
+  if (pinned !== null && /^\d+$/.test(pinned)) return Number(pinned) >>> 0
+  return randomSeed()
+}
+
 export function App() {
-  const [seed, setSeed] = useState(1337)
+  const [seed, setSeed] = useState(initialSeed)
   const {
     canvasRef,
     hud,
@@ -42,7 +66,7 @@ export function App() {
   } = useGame(seed)
 
   const newRun = () => {
-    const next = (seed * 1664525 + 1013904223) >>> 0
+    const next = randomSeed()
     setSeed(next)
     reset(next)
   }
